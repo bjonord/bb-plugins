@@ -13,7 +13,7 @@
     "name": "Datadog Dashboard",
     "description": "Draws a Datadog dashboard (Stacks Overview by default) inside bb, as a Stacks page and a thread side-panel tab, using the pup CLI's Datadog login.",
     "branding": {
-      "icon": "Activity"
+      "icon": "ChartColumn"
     },
     "server": "./server.ts",
     "app": "./app.tsx"

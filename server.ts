@@ -203,38 +203,60 @@ export default async function plugin(bb: BbPluginApi) {
   });
   const { dashboardId, site, pupPath } = await settings.get();
 
-  // At most four pup processes at a time; the dashboard has about 40 widgets.
+  // At most three pup processes at a time; the dashboard has about 40
+  // widgets, and Datadog rate-limits bursts of metric queries.
   let running = 0;
   const waiting: Array<() => void> = [];
+  function runPup(args: string[], input?: string): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      const child = execFile(
+        pupPath,
+        args,
+        {
+          timeout: 30_000,
+          maxBuffer: 20 * 1024 * 1024,
+          env: { ...process.env, PATH: `/opt/homebrew/bin:${process.env.PATH ?? ""}` },
+        },
+        (error, stdout, stderr) => {
+          if (error) {
+            const code = (error as { code?: unknown }).code;
+            const detail = [stderr, stdout]
+              .map((text) => text.trim())
+              .filter(Boolean)
+              .join(" ")
+              .split("\n")
+              .slice(0, 4)
+              .join(" ")
+              .slice(0, 400);
+            reject(Object.assign(new Error(detail || `pup exited with ${String(code)}`), { exitCode: code }));
+            return;
+          }
+          try {
+            resolve(JSON.parse(stdout));
+          } catch {
+            reject(new Error(`pup returned non-JSON output: ${stdout.slice(0, 200)}`));
+          }
+        },
+      );
+      if (input !== undefined) child.stdin?.end(input);
+    });
+  }
+  const isAuth = (message: string) => /\b401\b|\b403\b|unauthori|not logged in|expired/i.test(message);
   async function pup(args: string[], input?: string): Promise<unknown> {
-    while (running >= 4) await new Promise<void>((resolve) => waiting.push(resolve));
+    while (running >= 3) await new Promise<void>((resolve) => waiting.push(resolve));
     running++;
     try {
-      return await new Promise((resolve, reject) => {
-        const child = execFile(
-          pupPath,
-          args,
-          {
-            timeout: 30_000,
-            maxBuffer: 20 * 1024 * 1024,
-            env: { ...process.env, PATH: `/opt/homebrew/bin:${process.env.PATH ?? ""}` },
-          },
-          (error, stdout, stderr) => {
-            if (error) {
-              const detail = (stderr || error.message).trim().split("\n").slice(0, 3).join(" ");
-              const auth = /\b401\b|\b403\b|unauthori|not logged in|expired/i.test(detail);
-              reject(new Error(auth ? `Datadog login failed. Run \`pup auth login\`. (${detail})` : detail));
-              return;
-            }
-            try {
-              resolve(JSON.parse(stdout));
-            } catch {
-              reject(new Error(`pup returned non-JSON output: ${stdout.slice(0, 200)}`));
-            }
-          },
-        );
-        if (input !== undefined) child.stdin?.end(input);
-      });
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await runPup(args, input);
+        } catch (cause) {
+          const message = errorText(cause);
+          bb.log.warn(`pup ${args.slice(0, 4).join(" ")} failed (attempt ${attempt + 1}): ${message}`);
+          if (isAuth(message)) throw new Error(`Datadog login failed. Run \`pup auth login\`. (${message})`);
+          if (attempt >= 2) throw new Error(message);
+          await new Promise((resolve) => setTimeout(resolve, 800 * 3 ** attempt + Math.random() * 400));
+        }
+      }
     } finally {
       running--;
       waiting.shift()?.();

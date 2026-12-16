@@ -550,7 +550,7 @@ export default definePluginApp((app) => {
   app.slots.navPanel({
     id: "stacks",
     title: "Stacks",
-    icon: "LayoutDashboard",
+    icon: "ChartColumn",
     path: "stacks",
     component: DashboardView,
   });
@@ -559,7 +559,7 @@ export default definePluginApp((app) => {
     context: { kind: "thread" },
     availability: "action",
     title: "Stacks",
-    icon: "LayoutDashboard",
+    icon: "ChartColumn",
     layout: "flush",
     component: DashboardView,
   });
