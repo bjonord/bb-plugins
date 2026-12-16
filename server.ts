@@ -66,6 +66,9 @@ const seriesSchema = z.object({
 const widgetDataSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("timeseries"),
+    from: z.number(),
+    to: z.number(),
+    interval: z.number(),
     times: z.array(z.number()),
     series: z.array(seriesSchema),
     errors: z.array(z.string()),
@@ -309,6 +312,9 @@ export default async function plugin(bb: BbPluginApi) {
     const times = [...new Set(collected.flatMap((s) => [...s.points.keys()]))].sort((a, b) => a - b);
     return {
       kind: "timeseries",
+      from,
+      to,
+      interval,
       times,
       series: collected.map(({ points, ...rest }) => ({
         ...rest,

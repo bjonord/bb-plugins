@@ -72,9 +72,10 @@ function formatValue(value: number | null, unit: string | null, percent?: boolea
   if (value === null) return "–";
   if (percent || unit === "%") return `${value.toFixed(value < 10 ? 1 : 0)}%`;
   if (unit === "s" || unit === "sec") {
-    return Math.abs(value) < 1 ? `${(value * 1000).toFixed(0)} ms` : `${value.toFixed(2)} s`;
+    const abs = Math.abs(value);
+    return abs < 1 ? `${(value * 1000).toFixed(0)} ms` : `${value.toFixed(abs < 10 ? 1 : 0)} s`;
   }
-  if (unit === "ms") return Math.abs(value) < 1000 ? `${value.toFixed(0)} ms` : `${(value / 1000).toFixed(2)} s`;
+  if (unit === "ms") return Math.abs(value) < 1000 ? `${value.toFixed(Math.abs(value) < 10 ? 1 : 0)} ms` : `${(value / 1000).toFixed(1)} s`;
   const abs = Math.abs(value);
   const text =
     abs >= 1e9 ? `${(value / 1e9).toFixed(1)}B`
@@ -217,16 +218,16 @@ function TimeseriesChart({ data, widget }: { data: Extract<WidgetData, { kind: "
     if (widget.yaxis?.min !== null && widget.yaxis?.min !== undefined) min = widget.yaxis.min;
     if (widget.yaxis?.max !== null && widget.yaxis?.max !== undefined) max = widget.yaxis.max;
     if (max === min) max = min + 1;
-    const t0 = times[0] ?? 0;
-    const t1 = times[times.length - 1] ?? 1;
+    const t0 = data.from;
+    const t1 = data.to;
     const x = (time: number) => left + ((time - t0) / Math.max(1, t1 - t0)) * plotWidth;
     const y = (value: number) => top + plotHeight - ((value - min) / (max - min)) * plotHeight;
     return { left, top, plotWidth, plotHeight, min, max, x, y, t0, t1 };
-  }, [width, height, times, bars, lines, widget.yaxis]);
+  }, [width, height, times, bars, lines, widget.yaxis, data.from, data.to]);
 
   const colorOf = (series: Series) => PALETTE[data.series.indexOf(series) % PALETTE.length]!;
   const { x, y, left, top, plotWidth, plotHeight } = geometry;
-  const barWidth = times.length > 1 ? Math.max(1, (plotWidth / times.length) * 0.8) : 4;
+  const barWidth = Math.max(1, (plotWidth * data.interval) / Math.max(1, data.to - data.from) * 0.75);
 
   const linePath = (series: Series) => {
     let d = "";
@@ -256,7 +257,7 @@ function TimeseriesChart({ data, widget }: { data: Extract<WidgetData, { kind: "
   };
 
   const ticks = [geometry.min, (geometry.min + geometry.max) / 2, geometry.max];
-  const xTicks = times.length > 1 ? [0.1, 0.5, 0.9].map((r) => geometry.t0 + r * (geometry.t1 - geometry.t0)) : [];
+  const xTicks = [0.1, 0.5, 0.9].map((r) => geometry.t0 + r * (geometry.t1 - geometry.t0));
 
   return (
     <div ref={ref} className="relative h-full w-full">
@@ -413,7 +414,7 @@ function WidgetCard({ widget, dashboardUrl, style }: { widget: Widget; dashboard
     <div ref={ref} style={style} className="flex min-w-0 flex-col overflow-hidden rounded-md border border-border bg-card p-2">
       <div className="mb-1 flex items-center gap-1.5 text-xs font-medium">
         <span className="truncate">{widget.title || (widget.type === "hostmap" ? "Host map" : widget.type)}</span>
-        {loading && <Icon name="Loader2" className="size-3 animate-spin text-muted-foreground" />}
+        {loading && <span aria-label="Loading" className="size-2.5 animate-spin rounded-full border border-muted-foreground/40 border-t-muted-foreground" />}
       </div>
       <div className="relative min-h-0 flex-1">
         {!widget.supported ? (
@@ -446,11 +447,31 @@ function WidgetGrid({ widgets, narrow, dashboardUrl }: { widgets: Widget[]; narr
         const style: React.CSSProperties = narrow
           ? { height: widget.type === "note" ? 36 : Math.max(170, h * ROW_PX) }
           : { gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` };
-        if (widget.type === "group") {
-          return <Group key={widget.id} widget={widget} narrow={narrow} dashboardUrl={dashboardUrl} />;
-        }
         return <WidgetCard key={widget.id} widget={widget} dashboardUrl={dashboardUrl} style={style} />;
       })}
+    </div>
+  );
+}
+
+/** Top level: groups stack in a column; loose widgets between them share a grid. */
+function DashboardBody({ widgets, narrow, dashboardUrl }: { widgets: Widget[]; narrow: boolean; dashboardUrl: string }) {
+  const ordered = [...widgets].sort((a, b) => a.layout.y - b.layout.y || a.layout.x - b.layout.x);
+  const blocks: Array<Widget | Widget[]> = [];
+  for (const widget of ordered) {
+    const last = blocks[blocks.length - 1];
+    if (widget.type === "group") blocks.push(widget);
+    else if (Array.isArray(last)) last.push(widget);
+    else blocks.push([widget]);
+  }
+  return (
+    <div className="flex flex-col gap-5">
+      {blocks.map((block) =>
+        Array.isArray(block) ? (
+          <WidgetGrid key={block[0]!.id} widgets={block} narrow={narrow} dashboardUrl={dashboardUrl} />
+        ) : (
+          <Group key={block.id} widget={block} narrow={narrow} dashboardUrl={dashboardUrl} />
+        ),
+      )}
     </div>
   );
 }
@@ -461,7 +482,7 @@ function Group({ widget, narrow, dashboardUrl }: { widget: Widget; narrow: boole
   const toggle = () =>
     setState({ collapsed: closed ? collapsed.filter((id) => id !== widget.id) : [...collapsed, widget.id] });
   return (
-    <section style={{ gridColumn: "1 / -1" }} className="min-w-0">
+    <section className="min-w-0">
       <button type="button" onClick={toggle} className="mb-2 flex w-full items-center gap-1.5 text-left text-sm font-semibold">
         <Icon name={closed ? "ChevronRight" : "ChevronDown"} className="size-4 text-muted-foreground" />
         {widget.title || "Group"}
@@ -492,7 +513,7 @@ function Toolbar({ dashboard, onReload }: { dashboard: Dashboard | null; onReloa
             setState({ tick: tick + 1 });
           }}
         >
-          <Icon name="RefreshCw" className="size-3.5" />
+          <Icon name="ArrowReloadHorizontal" fallback="RotateCcw" className="size-3.5" />
         </Button>
         {dashboard && (
           <UrlLink href={dashboard.url} className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs hover:bg-state-hover" title="Open in Datadog">
@@ -518,7 +539,7 @@ function DashboardView() {
         ) : !dashboard ? (
           <div className="text-sm text-muted-foreground">Loading dashboard…</div>
         ) : (
-          <WidgetGrid widgets={dashboard.widgets} narrow={narrow} dashboardUrl={dashboard.url} />
+          <DashboardBody widgets={dashboard.widgets} narrow={narrow} dashboardUrl={dashboard.url} />
         )}
       </div>
     </div>
@@ -529,7 +550,7 @@ export default definePluginApp((app) => {
   app.slots.navPanel({
     id: "stacks",
     title: "Stacks",
-    icon: "Activity",
+    icon: "LayoutDashboard",
     path: "stacks",
     component: DashboardView,
   });
@@ -538,7 +559,7 @@ export default definePluginApp((app) => {
     context: { kind: "thread" },
     availability: "action",
     title: "Stacks",
-    icon: "Activity",
+    icon: "LayoutDashboard",
     layout: "flush",
     component: DashboardView,
   });
