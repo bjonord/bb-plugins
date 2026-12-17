@@ -97,8 +97,14 @@ function toActionTarget(thread: PluginSidebarThread): PluginThreadActionTarget {
     pinnedAt: thread.pinnedAt,
     sectionId: thread.sectionId,
     isUnread: thread.isUnread,
+    isHidden: thread.isHidden,
     status: thread.status,
-    environment: env?.id != null ? { id: env.id, path: env.path } : null,
+    // The sidebar's thread view has no environment setup or host state, so assume
+    // the usual case: set up when it has a checkout, on a machine that is still there.
+    environment:
+      env?.id != null
+        ? { id: env.id, path: env.path, status: env.path != null ? "ready" : "creating", hostLifecycle: "active" }
+        : null,
   };
 }
 
