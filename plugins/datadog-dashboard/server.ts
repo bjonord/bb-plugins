@@ -185,14 +185,14 @@ export default async function plugin(bb: BbPluginApi) {
     dashboardId: {
       type: "string",
       label: "Dashboard id",
-      description: "The id in the dashboard URL, such as abc-123-xyz.",
-      default: "abc-123-xyz",
+      description: "The id in the dashboard URL (app.datadoghq.com/dashboard/<id>/...), such as abc-123-xyz.",
+      default: "",
     },
     site: {
       type: "string",
       label: "Datadog site",
-      description: "Used for the Open in Datadog link.",
-      default: "app.datadoghq.eu",
+      description: "Used for the Open in Datadog link, such as app.datadoghq.eu for the EU site.",
+      default: "app.datadoghq.com",
     },
     pupPath: {
       type: "string",
@@ -266,6 +266,9 @@ export default async function plugin(bb: BbPluginApi) {
   let definition: { at: number; raw: RawWidget[]; dashboard: Dashboard } | null = null;
   async function loadDashboard(refresh: boolean) {
     if (!refresh && definition && Date.now() - definition.at < 10 * 60_000) return definition;
+    if (dashboardId.trim() === "") {
+      throw new Error("No dashboard chosen yet. Set Dashboard id in this plugin's settings (bb plugin config datadog-dashboard set dashboardId <id>).");
+    }
     const response = (await pup(["dashboards", "get", dashboardId])) as Record<string, unknown>;
     const body = (response.data ?? response) as { title?: string; widgets?: RawWidget[] };
     const raw = body.widgets ?? [];

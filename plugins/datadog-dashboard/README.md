@@ -12,6 +12,6 @@ Datadog does not allow its pages inside a frame, so the plugin reads the dashboa
 
 ## Settings
 
-- **Dashboard id**: the id in the dashboard URL (default `abc-123-xyz`, Stacks Overview).
-- **Datadog site**: for the Open in Datadog link.
+- **Dashboard id**: the id in the dashboard URL (required; nothing shows until you set it).
+- **Datadog site**: for the Open in Datadog link (default `app.datadoghq.com`; use `app.datadoghq.eu` on the EU site).
 - **pup binary**: path to `pup`. If graphs say the login failed, run `pup auth login`.

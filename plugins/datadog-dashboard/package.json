@@ -11,7 +11,7 @@
   },
   "bb": {
     "name": "Datadog Dashboard",
-    "description": "Draws a Datadog dashboard (Stacks Overview by default) inside bb, as a Stacks page and a thread side-panel tab, using the pup CLI's Datadog login.",
+    "description": "Draws a Datadog dashboard of your choice inside bb, as a Stacks page and a thread side-panel tab, using the pup CLI's Datadog login.",
     "branding": {
       "icon": "ChartColumn"
     },
