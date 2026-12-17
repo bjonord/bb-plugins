@@ -1,0 +1,10 @@
+{
+  "$schema": "https://getbb.app/schemas/plugins.schema.json",
+  "schemaVersion": 1,
+  "name": "bjonord-bb-plugins",
+  "plugins": [
+    { "name": "project-sidebar", "source": "./plugins/project-sidebar" },
+    { "name": "review-queue", "source": "./plugins/review-queue" },
+    { "name": "datadog-dashboard", "source": "./plugins/datadog-dashboard" }
+  ]
+}

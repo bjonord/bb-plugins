@@ -1,0 +1,75 @@
+{
+  "$schema": "https://getbb.app/schemas/marketplace.schema.json",
+  "schemaVersion": 1,
+  "name": "bjonord-bb-plugins",
+  "displayName": "Björn's bb plugins",
+  "description": "Project sidebar, review queue and a Datadog Stacks dashboard for bb.",
+  "plugins": [
+    {
+      "id": "project-sidebar",
+      "displayName": "Project Sidebar",
+      "description": "Groups bb threads by project and shared workspace, with snooze, an incident group, review requests reviewed by agents, and a recently archived list.",
+      "icon": "LayoutList",
+      "tags": [
+        "sidebar",
+        "threads",
+        "review"
+      ],
+      "author": {
+        "name": "Björn Nordstrand",
+        "github": "bjonord"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/bjonord/bb-plugins.git",
+          "subdir": "plugins/project-sidebar",
+          "ref": "main"
+        }
+      }
+    },
+    {
+      "id": "review-queue",
+      "displayName": "Review Queue",
+      "description": "Open GitHub pull requests waiting for your review, grouped by your team.",
+      "icon": "GitPullRequest",
+      "tags": [
+        "github",
+        "pull-requests",
+        "review"
+      ],
+      "author": {
+        "name": "Björn Nordstrand",
+        "github": "bjonord"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/bjonord/bb-plugins.git",
+          "subdir": "plugins/review-queue",
+          "ref": "main"
+        }
+      }
+    },
+    {
+      "id": "datadog-dashboard",
+      "displayName": "Datadog Dashboard",
+      "description": "Draws a Datadog dashboard (Stacks Overview by default) inside bb, as a Stacks page and a thread side-panel tab, using the pup CLI's Datadog login.",
+      "icon": "ChartColumn",
+      "tags": [
+        "datadog",
+        "monitoring",
+        "dashboard"
+      ],
+      "author": {
+        "name": "Björn Nordstrand",
+        "github": "bjonord"
+      },
+      "source": {
+        "git": {
+          "url": "https://github.com/bjonord/bb-plugins.git",
+          "subdir": "plugins/datadog-dashboard",
+          "ref": "main"
+        }
+      }
+    }
+  ]
+}
