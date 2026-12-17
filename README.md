@@ -24,3 +24,10 @@ Or install one plugin straight from the repository:
     npm install
     bb plugin build
     bb plugin install .   # once, then `bb plugin reload <id>` after each build
+
+## Why each plugin has its own node_modules
+
+There are no npm workspaces on purpose. bb installs a plugin from git by running
+`npm install` inside its folder, and with workspaces npm puts the packages at the
+repo root instead, leaving the plugin folder empty. Each plugin keeps its own
+`package-lock.json` and `node_modules` (about 150 MB each).
