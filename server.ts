@@ -290,6 +290,11 @@ export default async function plugin(bb: BbPluginApi) {
     const requests = (raw.definition.requests as RawRequest[]).filter((r) => r.queries?.length);
     const errors: string[] = [];
     type Collected = Omit<Series, "values"> & { points: Map<number, number | null> };
+    // Several requests with one formula each (p50, p75, ... max) need the formula
+    // text as their name, or every line is called after the widget title.
+    const formulaCount = requests
+      .filter((r) => r.display_type !== "overlay")
+      .reduce((sum, r) => sum + (r.formulas?.length || r.queries!.length), 0);
     const perRequest: Collected[][] = await Promise.all(
       requests.map(async (request) => {
         const formulas = request.formulas?.length
@@ -315,7 +320,7 @@ export default async function plugin(bb: BbPluginApi) {
             // sole way to tell several ungrouped formulas apart.
             const label =
               formula?.alias ??
-              (formula && !tags && (request.formulas?.length ?? 0) > 1 ? formula.formula : undefined);
+              (formula && !tags && formulaCount > 1 ? formula.formula : undefined);
             const values = attributes.values?.[index] ?? [];
             return {
               name: [label, tags].filter(Boolean).join(" ") || raw.definition.title || "value",

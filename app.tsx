@@ -1,7 +1,7 @@
 // bb-plugin-datadog-dashboard: frontend. A "Stacks" page in the navigation
 // rail and a "Stacks" tab for a thread's side panel, both drawing the same
 // Datadog dashboard from data the server fetches with pup.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { definePluginApp, useRpc, UrlLink } from "@get-bb/plugin-sdk/app";
 import type { Dashboard, RangeKey, Series, Widget, WidgetData, rpcContract } from "./server";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 
 const RANGE_KEYS: RangeKey[] = ["1h", "4h", "1d", "2d", "1w"];
 const ROW_PX = 80;
+const NOTE_ROW_PX = 28;
 const REFRESH_MS = 60_000;
 const PALETTE = ["#3b82f6", "#f97316", "#22c55e", "#ef4444", "#a855f7", "#14b8a6", "#eab308", "#ec4899", "#64748b", "#84cc16", "#06b6d4", "#f43f5e"];
 
@@ -195,8 +196,11 @@ function TimeseriesChart({ data, widget }: { data: Extract<WidgetData, { kind: "
   const { range } = useView();
   const [ref, { width, height }] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<Hover>(null);
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+  const [uncapped, setUncapped] = useState(false);
   const { times } = data;
-  const plotted = data.series.filter((s) => s.display !== "overlay");
+  const allPlotted = data.series.filter((s) => s.display !== "overlay");
+  const plotted = allPlotted.filter((s) => !hidden.has(s.name));
   const overlays = data.series.filter((s) => s.display === "overlay");
   const bars = plotted.filter((s) => s.display === "bars");
   const lines = plotted.filter((s) => s.display !== "bars");
@@ -217,13 +221,30 @@ function TimeseriesChart({ data, widget }: { data: Extract<WidgetData, { kind: "
     if (widget.yaxis?.includeZero !== false || bars.length) min = Math.min(0, min);
     if (widget.yaxis?.min !== null && widget.yaxis?.min !== undefined) min = widget.yaxis.min;
     if (widget.yaxis?.max !== null && widget.yaxis?.max !== undefined) max = widget.yaxis.max;
+    // One spiky line (max hitting the 70 s timeout) flattens the rest. Leave out the
+    // series with the highest peak and cap the axis just above what the others reach.
+    let capped = false;
+    if (!uncapped && lines.length > 2 && !bars.length) {
+      const peak = (s: Series) => Math.max(0, ...s.values.filter((v): v is number => v !== null));
+      const p98 = (s: Series) => {
+        const sorted = s.values.filter((v): v is number => v !== null).sort((a, b) => a - b);
+        return sorted[Math.floor(sorted.length * 0.98)] ?? 0;
+      };
+      const tallest = lines.reduce((a, b) => (peak(b) > peak(a) ? b : a));
+      const rest = Math.max(0, ...lines.filter((s) => s !== tallest).map(p98));
+      if (rest > 0 && max > rest * 3) {
+        max = rest * 1.3;
+        capped = true;
+      }
+    }
     if (max === min) max = min + 1;
     const t0 = data.from;
     const t1 = data.to;
     const x = (time: number) => left + ((time - t0) / Math.max(1, t1 - t0)) * plotWidth;
     const y = (value: number) => top + plotHeight - ((value - min) / (max - min)) * plotHeight;
-    return { left, top, plotWidth, plotHeight, min, max, x, y, t0, t1 };
-  }, [width, height, times, bars, lines, widget.yaxis, data.from, data.to]);
+    return { left, top, plotWidth, plotHeight, min, max, x, y, t0, t1, capped };
+  }, [width, height, times, bars, lines, widget.yaxis, data.from, data.to, uncapped]);
+  const clipId = useId();
 
   const colorOf = (series: Series) => PALETTE[data.series.indexOf(series) % PALETTE.length]!;
   const { x, y, left, top, plotWidth, plotHeight } = geometry;
@@ -259,15 +280,29 @@ function TimeseriesChart({ data, widget }: { data: Extract<WidgetData, { kind: "
   const ticks = [geometry.min, (geometry.min + geometry.max) / 2, geometry.max];
   const xTicks = [0.1, 0.5, 0.9].map((r) => geometry.t0 + r * (geometry.t1 - geometry.t0));
 
+  const toggle = (name: string) =>
+    setHidden((current) => {
+      const next = new Set(current);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+
   return (
-    <div ref={ref} className="relative h-full w-full">
+    <div className="flex h-full w-full flex-col">
+    <div ref={ref} className="relative min-h-0 w-full flex-1">
       {width > 0 && (
         <svg width={width} height={height} onMouseMove={onMove} onMouseLeave={() => setHover(null)} className="block">
+          <defs>
+            <clipPath id={clipId}>
+              <rect x={left} y={top} width={plotWidth} height={plotHeight} />
+            </clipPath>
+          </defs>
           {ticks.map((tick, i) => (
             <g key={i}>
               <line x1={left} x2={left + plotWidth} y1={y(tick)} y2={y(tick)} stroke="var(--border)" strokeDasharray={i === 0 ? undefined : "2 3"} />
               <text x={left - 4} y={y(tick)} dy="0.32em" textAnchor="end" fontSize={10} fill="var(--muted-foreground)">
-                {formatValue(tick, unit, widget.percent)}
+                {tick === 0 ? "0" : formatValue(tick, unit, widget.percent)}
               </text>
             </g>
           ))}
@@ -298,23 +333,47 @@ function TimeseriesChart({ data, widget }: { data: Extract<WidgetData, { kind: "
               );
             });
           })}
-          {lines.map((series) => (
-            <path key={series.name} d={linePath(series)} fill="none" stroke={colorOf(series)} strokeWidth={1.4} strokeLinejoin="round" />
-          ))}
+          <g clipPath={`url(#${clipId})`}>
+            {lines.map((series) => (
+              <path key={series.name} d={linePath(series)} fill="none" stroke={colorOf(series)} strokeWidth={1.4} strokeLinejoin="round" />
+            ))}
+          </g>
           {hover && (
             <line x1={x(times[hover.index]!)} x2={x(times[hover.index]!)} y1={top} y2={top + plotHeight} stroke="var(--foreground)" strokeOpacity={0.35} />
           )}
         </svg>
       )}
-      {hover && <Tooltip data={data} hover={hover} width={width} colorOf={colorOf} widget={widget} />}
+      {hover && <Tooltip data={data} hover={hover} width={width} colorOf={colorOf} widget={widget} hidden={hidden} />}
+    </div>
+      {(allPlotted.length > 1 || geometry.capped || uncapped) && (
+        <div className="flex max-h-8 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 overflow-hidden pt-0.5 text-[10px] leading-tight">
+          {allPlotted.length > 1 &&
+            allPlotted.map((series) => (
+              <button
+                key={series.name}
+                type="button"
+                onClick={() => toggle(series.name)}
+                className={cn("flex min-w-0 items-center gap-1", hidden.has(series.name) ? "text-muted-foreground/50 line-through" : "text-muted-foreground hover:text-foreground")}
+              >
+                <span className="size-2 shrink-0 rounded-sm" style={{ background: colorOf(series), opacity: hidden.has(series.name) ? 0.3 : 1 }} />
+                <span className="max-w-32 truncate">{series.name}</span>
+              </button>
+            ))}
+          {(geometry.capped || uncapped) && (
+            <button type="button" onClick={() => setUncapped((v) => !v)} className="ml-auto text-primary hover:underline">
+              {uncapped ? "Cap spikes" : "Spikes cut off, show all"}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-function Tooltip({ data, hover, width, colorOf, widget }: { data: Extract<WidgetData, { kind: "timeseries" }>; hover: NonNullable<Hover>; width: number; colorOf: (s: Series) => string; widget: Widget }) {
+function Tooltip({ data, hover, width, colorOf, widget, hidden }: { data: Extract<WidgetData, { kind: "timeseries" }>; hover: NonNullable<Hover>; width: number; colorOf: (s: Series) => string; widget: Widget; hidden: Set<string> }) {
   const { range } = useView();
   const rows = data.series
-    .filter((s) => s.display !== "overlay")
+    .filter((s) => s.display !== "overlay" && !hidden.has(s.name))
     .map((series) => ({ series, value: series.values[hover.index] ?? null }))
     .filter((row) => row.value !== null)
     .sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
@@ -440,12 +499,22 @@ function WidgetCard({ widget, dashboardUrl, style }: { widget: Widget; dashboard
 
 function WidgetGrid({ widgets, narrow, dashboardUrl }: { widgets: Widget[]; narrow: boolean; dashboardUrl: string }) {
   const ordered = [...widgets].sort((a, b) => a.layout.y - b.layout.y || a.layout.x - b.layout.x);
+  // A row holding only notes (stack name headers) is one line tall, not a full graph row.
+  const rowCount = Math.max(0, ...widgets.map((w) => w.layout.y + w.layout.h));
+  const rows = Array.from({ length: rowCount }, (_, r) => {
+    const covering = widgets.filter((w) => w.layout.y <= r && r < w.layout.y + w.layout.h);
+    if (covering.length === 0) return "0px";
+    return covering.every((w) => w.type === "note") ? `${NOTE_ROW_PX}px` : `${ROW_PX}px`;
+  });
   return (
-    <div className="grid gap-2" style={{ gridTemplateColumns: narrow ? "1fr" : "repeat(12, minmax(0, 1fr))", gridAutoRows: narrow ? "auto" : `${ROW_PX}px` }}>
+    <div
+      className="grid gap-2"
+      style={narrow ? { gridTemplateColumns: "1fr" } : { gridTemplateColumns: "repeat(12, minmax(0, 1fr))", gridTemplateRows: rows.join(" ") }}
+    >
       {ordered.map((widget) => {
         const { x, y, w, h } = widget.layout;
         const style: React.CSSProperties = narrow
-          ? { height: widget.type === "note" ? 36 : Math.max(170, h * ROW_PX) }
+          ? { height: widget.type === "note" ? NOTE_ROW_PX : Math.max(170, h * ROW_PX) }
           : { gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` };
         return <WidgetCard key={widget.id} widget={widget} dashboardUrl={dashboardUrl} style={style} />;
       })}
