@@ -356,14 +356,14 @@ const ThreadRow = memo(function ThreadRow(props: {
           className={cn(
             "group/row relative flex h-7 items-center gap-1.5 rounded-md pr-1.5 text-[14px] text-foreground no-underline outline-none",
             "hover:bg-accent/60 focus-visible:ring-1 focus-visible:ring-ring",
-            active && "bg-primary/10 font-medium text-primary hover:bg-primary/15",
-            thread.isUnread && !active && "bg-emerald-500/10 hover:bg-emerald-500/15",
+            active && "bg-emerald-500/10 font-medium text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300",
+            thread.isUnread && !active && "bg-sky-500/10 hover:bg-sky-500/15",
             zone === "nest" && "ring-1 ring-primary bg-primary/10",
           )}
           style={{ paddingLeft: rowPadding(depth) }}
         >
           {active ? null : thread.isUnread ? (
-            <span className="pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full bg-emerald-500" aria-hidden />
+            <span className="pointer-events-none absolute inset-y-1 left-0 w-0.5 rounded-full bg-sky-500" aria-hidden />
           ) : null}
           {zone === "before" ? <span className="pointer-events-none absolute inset-x-1 top-0 h-0.5 rounded bg-primary" /> : null}
           {zone === "after" ? <span className="pointer-events-none absolute inset-x-1 bottom-0 h-0.5 rounded bg-primary" /> : null}
@@ -551,7 +551,7 @@ function ProjectSection(props: { ctx: Ctx; group: ProjectGroup; now: number; pin
         ) : (
           <button
             type="button"
-            className={cn("min-w-0 flex-1 truncate text-left", holdsActive && "text-primary")}
+            className={cn("min-w-0 flex-1 truncate text-left", holdsActive && "text-emerald-700 dark:text-emerald-300")}
             onClick={() => void ctx.rpc.call("set_collapsed", { key: collapseKey, collapsed: !collapsed })}
             onDoubleClick={() => {
               if (project.isPersonal) return;
@@ -851,12 +851,12 @@ function ReviewRow(props: {
       className={cn(
         "group/row relative flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1.5 text-[14px] hover:bg-accent/60",
         props.indent ? "pl-7" : "pl-2",
-        isActive && "bg-primary/15 ring-1 ring-primary/30",
+        isActive && "bg-emerald-500/15 ring-1 ring-emerald-500/30",
       )}
       onClick={open}
       title={`${props.subtitle}: ${props.title}${thread === undefined ? " (no review thread yet, opens the review dashboard)" : ""}${props.quietSince != null ? ` (no activity for ${relativeTime(props.quietSince, props.now)})` : ""}`}
     >
-      {isActive ? <span className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-primary" /> : null}
+      {isActive ? <span className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-emerald-500" /> : null}
       {props.leading}
       {busy ? (
         <span aria-label="Working" className="size-3 shrink-0 animate-spin rounded-full border border-muted-foreground/40 border-t-muted-foreground" />
@@ -1052,7 +1052,7 @@ function AttentionBar(props: { ctx: Ctx; attention: PluginSidebarThread[] }) {
     <button
       type="button"
       onClick={jump}
-      className="mb-1 flex h-7 w-full items-center gap-1.5 rounded-md bg-amber-500/10 px-2 text-[13px] font-medium text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+      className="mb-1 flex h-7 w-full items-center gap-1.5 rounded-md bg-sky-500/10 px-2 text-[13px] font-medium text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
       title="Jump to the next thread that needs attention"
     >
       <Icon name="BellDot" className="size-3.5" />
