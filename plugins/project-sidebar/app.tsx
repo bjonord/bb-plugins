@@ -815,6 +815,17 @@ function openDashboard(path: string, onNavigate: () => void) {
   onNavigate();
 }
 
+function ReviewThreadGlyph({ thread }: { thread: PluginSidebarThread }) {
+  const { hasUnsubmittedDraft } = useSidebarThreadDraft(thread.id);
+  const rowStatus = useSidebarThreadRowStatus(thread.id);
+  const status = resolveThreadStatus({ thread, hiddenThreads: [], hasUnsubmittedDraft, rowStatus });
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center" aria-label={status.label ?? undefined}>
+      <ThreadStatusGlyph indicator={status.indicator} rowStatus={status.rowStatus} size="compact" />
+    </span>
+  );
+}
+
 function ReviewRow(props: {
   ctx: Ctx;
   icon: string;
@@ -858,8 +869,8 @@ function ReviewRow(props: {
     >
       {isActive ? <span className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-emerald-500" /> : null}
       {props.leading}
-      {busy ? (
-        <span aria-label="Working" className="size-3 shrink-0 animate-spin rounded-full border border-muted-foreground/40 border-t-muted-foreground" />
+      {busy && thread !== undefined ? (
+        <ReviewThreadGlyph thread={thread} />
       ) : (
         <Icon name={props.icon} className="size-3.5 shrink-0 text-muted-foreground" />
       )}
